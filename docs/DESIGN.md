@@ -32,6 +32,16 @@ combinam como ingredientes. A diversão vem de experimentar e ver o mundo reagir
 - 7 ruínas, ~200 árvores e objetos espalhados.
 - Tudo gerado por código, sem arquivos de arte, para iterar rápido.
 
+## Personagem (v0.2)
+- Mago com manto, barba, chapéu pontudo, capa e cajado. O orbe do cajado muda de cor
+  conforme a mistura de elementos, então dá para ver a magia escolhida sem olhar a tela.
+- Animações por código: respirar parado, andar, correr, pulo (subindo e caindo),
+  aterrissagem pesada, golpe do cajado ao lançar, braço estendido na telecinese,
+  capa e ponta do chapéu balançando.
+- Controle: câmera orbital livre em 3ª pessoa (o mago vira para onde anda e para a mira
+  quando lança), pulo duplo mágico, esquiva, pulo mais alto segurando espaço,
+  "coyote time" e buffer de pulo para o controle ficar justo.
+
 ## Próximos passos sugeridos
 1. Novos elementos: Terra (criar rochas/rampas), Raio (eletricidade conduzida pelo metal),
    Água (molhar, apagar, conduzir raio).

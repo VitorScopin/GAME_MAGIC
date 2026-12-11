@@ -3,6 +3,8 @@
 Jogo 3D de magia com liberdade total: tudo no cenário tem física, as magias se combinam
 e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7** (grátis).
 
+![O mago](docs/img/mago-frente.png)
+
 ## Como jogar
 
 1. Baixe o Godot 4.7 (versão padrão, não precisa da .NET): https://godotengine.org/download
@@ -13,7 +15,8 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 
 | Tecla | Ação |
 |---|---|
-| WASD / Shift / Espaço | Andar / correr / pular (e nadar) |
+| WASD / Shift / Espaço | Andar / correr / pular (e nadar). Espaço no ar = pulo duplo mágico |
+| E ou Ctrl | Esquiva mágica (impulso rápido) |
 | Mouse | Mirar |
 | Clique esquerdo | Lançar a magia da mistura atual |
 | 1 / 2 / 3 | Adicionar Fogo / Gelo / Vento à mistura (até 2) |
@@ -41,7 +44,8 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 
 - `scenes/main.tscn`: cena principal (o mundo é gerado por código).
 - `scripts/main.gd`: terreno, lago, floresta, área de testes e ruínas.
-- `scripts/player.gd`: mago, câmera, mira e telecinese.
+- `scripts/player.gd`: controle do mago, câmera, mira, pulo duplo, esquiva e telecinese.
+- `scripts/wizard_model.gd`: modelo do mago e animações (feitas por código).
 - `scripts/spells.gd`: tabela de combinações e efeitos das magias.
 - `scripts/magic_prop.gd`: objetos com física e materiais (madeira, pedra, metal, gelo).
 - `scripts/magic_tree.gd`: árvores que queimam e caem.
@@ -53,3 +57,5 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 godot --headless --script res://tests/smoke_test.gd
 ```
 Carrega o mundo, lança todas as magias e confere que nada dá erro.
+
+`tests/screenshots.gd` tira prints do personagem (precisa de tela).

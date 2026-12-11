@@ -9,7 +9,7 @@ var _msg: Label
 var _help: Label
 var _crosshair: Label
 
-const HELP := """WASD mover · Shift correr · Espaço pular/nadar
+const HELP := """WASD mover · Shift correr · Espaço pular (2x no ar = pulo duplo) · E esquiva
 Mouse mirar · Clique esquerdo lançar magia
 1 Fogo · 2 Gelo · 3 Vento (misture até 2) · Q limpar
 Botão direito segurado: telecinese (roda do mouse = distância,
