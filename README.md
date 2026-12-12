@@ -3,7 +3,7 @@
 Jogo 3D de magia com liberdade total: tudo no cenário tem física, as magias se combinam
 e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7** (grátis).
 
-![O mago](docs/img/mago-frente.png)
+![O mago](docs/img/mago-blender.png)
 
 ## Como jogar
 
@@ -45,7 +45,21 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 - `scenes/main.tscn`: cena principal (o mundo é gerado por código).
 - `scripts/main.gd`: terreno, lago, floresta, área de testes e ruínas.
 - `scripts/player.gd`: controle do mago, câmera, mira, pulo duplo, esquiva e telecinese.
-- `scripts/wizard_model.gd`: modelo do mago e animações (feitas por código).
+- `scripts/wizard_model.gd`: carrega o modelo do mago e escolhe a animação certa.
+- `assets/characters/wizard/wizard.glb`: modelo 3D do mago (malha, texturas, esqueleto e 9 animações).
+- `tools/blender/build_wizard.py`: script do Blender que gera o `wizard.glb`.
+
+## Editar o mago no Blender
+
+O mago é gerado por script, então dá para mudar cores, formas e animações no código:
+
+```
+blender --background --python tools/blender/build_wizard.py
+```
+
+Isso recria `assets/characters/wizard/wizard.glb`. Para ver prévias renderizadas:
+`blender --background --python tools/blender/preview.py -- /tmp/previa` (ou rode com `python` se tiver o módulo `bpy`).
+Você também pode abrir o `.glb` no Blender (Arquivo > Importar > glTF) e editar à mão.
 - `scripts/spells.gd`: tabela de combinações e efeitos das magias.
 - `scripts/magic_prop.gd`: objetos com física e materiais (madeira, pedra, metal, gelo).
 - `scripts/magic_tree.gd`: árvores que queimam e caem.

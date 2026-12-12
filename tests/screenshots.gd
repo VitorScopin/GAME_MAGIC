@@ -15,20 +15,29 @@ func _initialize() -> void:
 	root.add_child(main)
 	for i in 30: await physics_frame
 	var p: Player = main.player
-	p.cam_pitch.rotation.x = -0.15
-	for i in 5: await process_frame
-	await _shot("costas")
-	# de frente: gira a câmera e mantém o modelo olhando para ela
-	p.cam_yaw.rotation.y = PI
+	main.get_node("Hud").queue_free() if main.has_node("Hud") else null
+	for c in main.get_children():
+		if c is Hud:
+			c.visible = false
+	p.cam_pitch.rotation.x = -0.12
+	p.spring.spring_length = 3.0
+	# de frente
+	p.cam_yaw.rotation.y = PI * 0.85
 	p.model.rotation.y = 0.0
-	p._face_aim_time = 0.0
-	p.spring.spring_length = 2.5
-	for i in 8: await process_frame
+	for i in 20: await process_frame
 	await _shot("frente")
+	# andando (de lado)
 	p.cam_yaw.rotation.y = PI * 0.5
+	Input.action_press("move_left")
+	for i in 25: await physics_frame
+	await _shot("andando")
+	Input.action_release("move_left")
+	for i in 30: await physics_frame
+	# lançando magia
+	p.cam_yaw.rotation.y = PI * 0.25
 	p._add_element("ice")
 	p._add_element("wind")
-	p.model.play_cast()
-	for i in 8: await process_frame
+	p._cast()
+	for i in 9: await physics_frame
 	await _shot("lancando")
 	quit(0)
