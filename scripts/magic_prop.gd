@@ -8,18 +8,21 @@ extends RigidBody3D
 
 enum Mat { WOOD, STONE, METAL, ICE }
 
+# Cor multiplicada pela textura (branco = textura pura)
 const COLORS := {
-	Mat.WOOD: Color(0.55, 0.36, 0.2),
-	Mat.STONE: Color(0.5, 0.5, 0.53),
-	Mat.METAL: Color(0.62, 0.64, 0.7),
-	Mat.ICE: Color(0.7, 0.9, 1.0, 0.75),
+	Mat.WOOD: Color(1.0, 1.0, 1.0),
+	Mat.STONE: Color(1.0, 1.0, 1.0),
+	Mat.METAL: Color(1.0, 1.0, 1.0),
+	Mat.ICE: Color(0.95, 1.0, 1.0, 0.8),
 }
+const MAT_NAMES := {Mat.WOOD: "wood", Mat.STONE: "stone", Mat.METAL: "metal", Mat.ICE: "ice"}
 const DENSITY := {Mat.WOOD: 0.5, Mat.STONE: 2.2, Mat.METAL: 3.5, Mat.ICE: 0.9}
 const BURN_TIME := 9.0
 const FROZEN_TINT := Color(0.6, 0.85, 1.0)
 
 var mat: int = Mat.WOOD
-var kind := "box"          # box, sphere, cylinder
+var kind := "box"          # box, sphere, cylinder, rock (modelo do Blender)
+var variant := 0
 var size := Vector3.ONE    # para sphere: size.x = diâmetro; cylinder: x = diâmetro, y = altura
 var base_color := Color.WHITE
 var permanent_ice := false # paredes/pilares de gelo criados por magia
@@ -49,6 +52,14 @@ func _ready() -> void:
 	var mi := MeshInstance3D.new()
 	var col := CollisionShape3D.new()
 	match kind:
+		"rock":
+			var rock_model := Nature.instance("rock", variant)
+			var rock_mesh: Mesh = Nature.meshes(rock_model)[0].mesh
+			rock_model.free()
+			mi.mesh = rock_mesh
+			mi.scale = size
+			col.shape = rock_mesh.create_convex_shape(true, true)
+			col.scale = size
 		"sphere":
 			var sm := SphereMesh.new()
 			sm.radius = size.x / 2.0
@@ -74,17 +85,8 @@ func _ready() -> void:
 			var bs := BoxShape3D.new()
 			bs.size = size
 			col.shape = bs
-	_surface = StandardMaterial3D.new()
+	_surface = Nature.prop_material("rock" if kind == "rock" else MAT_NAMES[mat])
 	_surface.albedo_color = base_color
-	_surface.roughness = 0.85
-	match mat:
-		Mat.METAL:
-			_surface.metallic = 0.85
-			_surface.roughness = 0.3
-		Mat.ICE:
-			_surface.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			_surface.roughness = 0.05
-			_surface.metallic_specular = 1.0
 	mi.material_override = _surface
 	add_child(mi)
 	add_child(col)
@@ -105,6 +107,8 @@ func _volume() -> float:
 			return 4.0 / 3.0 * PI * pow(size.x / 2.0, 3)
 		"cylinder":
 			return PI * pow(size.x / 2.0, 2) * size.y
+		"rock":
+			return 3.0 * size.x * size.y * size.z
 	return size.x * size.y * size.z
 
 

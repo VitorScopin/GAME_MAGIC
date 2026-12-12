@@ -15,7 +15,7 @@ Mouse mirar · Clique esquerdo lançar magia
 Botão direito segurado: telecinese (roda do mouse = distância do objeto,
   clique esquerdo enquanto segura = arremessar)
 V troca 1ª/3ª pessoa · Roda do mouse = zoom (perto demais vira 1ª pessoa) · C troca o ombro
-Esc soltar o mouse · F1 esconder ajuda
+T avança 1 hora · Esc soltar o mouse · F1 esconder ajuda
 
 Combinações:
 Fogo+Fogo Meteoro · Gelo+Gelo Pilar de Gelo · Vento+Vento Tornado

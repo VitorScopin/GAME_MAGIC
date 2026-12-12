@@ -51,4 +51,27 @@ func _initialize() -> void:
 	p._cast()
 	for i in 8: await physics_frame
 	await _shot("primeira_pessoa_lancando")
+	# paisagens
+	p._set_view(true)
+	for spot in [["paisagem", Vector3(-30, 0, 40), 2.4, -0.1], ["floresta", Vector3(45, 0, -35), 0.8, -0.05], ["lago", Vector3(0, 0, 0), 0.0, -0.15]]:
+		var pos: Vector3 = spot[1]
+		if spot[0] == "lago":
+			pos = _find_shore(main)
+		p.global_position = pos + Vector3.UP * (main.height_at(pos.x, pos.z) + 0.5)
+		p.velocity = Vector3.ZERO
+		p.cam_yaw.rotation.y = spot[2]
+		p.cam_pitch.rotation.x = spot[3]
+		for i in 40: await physics_frame
+		await _shot(spot[0])
 	quit(0)
+
+
+func _find_shore(main: Node) -> Vector3:
+	for r in range(30, 120, 3):
+		for a in 24:
+			var x := cos(a * TAU / 24.0) * r
+			var z := sin(a * TAU / 24.0) * r
+			var h: float = main.height_at(x, z)
+			if h > Magic.WATER_LEVEL + 0.5 and h < Magic.WATER_LEVEL + 1.5 and main.height_at(x * 1.15, z * 1.15) < Magic.WATER_LEVEL - 1.0:
+				return Vector3(x, 0, z)
+	return Vector3.ZERO

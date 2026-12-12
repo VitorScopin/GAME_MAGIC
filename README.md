@@ -22,6 +22,7 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 | 1 / 2 / 3 | Adicionar Fogo / Gelo / Vento à mistura (até 2) |
 | Q | Limpar a mistura |
 | Botão direito (segurar) | Telecinese: pegar objetos. Roda do mouse muda a distância, clique esquerdo arremessa |
+| T | Avançar 1 hora (ciclo de dia e noite) |
 | V | Alternar entre câmera em 3ª pessoa e 1ª pessoa |
 | Roda do mouse | Zoom da câmera em 3ª pessoa (aproximando tudo vira 1ª pessoa) |
 | C | Trocar o ombro da câmera em 3ª pessoa |
@@ -50,6 +51,11 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 - `scripts/wizard_model.gd`: carrega o modelo do mago e escolhe a animação certa.
 - `assets/characters/wizard/wizard.glb`: modelo 3D do mago (malha, texturas, esqueleto e 9 animações).
 - `tools/blender/build_wizard.py`: script do Blender que gera o `wizard.glb`.
+- `tools/blender/build_nature.py`: gera árvores, arbustos e pedras (`assets/nature/`).
+- `tools/textures/make_textures.py`: gera as texturas (`assets/textures/`).
+- `shaders/`: terreno, água, grama, folhas e casca (com vento e efeitos de magia).
+- `scripts/atmosphere.gd`: dia e noite, vento, partículas e sons do ambiente.
+- `scripts/grass_field.gd`: grama e flores.
 
 ## Editar o mago no Blender
 

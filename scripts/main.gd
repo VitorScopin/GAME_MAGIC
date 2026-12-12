@@ -8,6 +8,10 @@ const SEED := 1337
 var noise := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
 var player: Player
+var sun: DirectionalLight3D
+var moon: DirectionalLight3D
+var env: Environment
+var sky_mat: ProceduralSkyMaterial
 
 
 func _ready() -> void:
@@ -20,10 +24,13 @@ func _ready() -> void:
 	_build_terrain()
 	_build_water()
 	_spawn_trees()
+	_spawn_nature_decor()
+	_build_grass()
 	_build_playground()
 	_spawn_ruins()
 	_scatter_props()
 	_spawn_player()
+	_build_atmosphere()
 
 
 # ---------- Controles ----------
@@ -34,7 +41,7 @@ func _setup_input() -> void:
 		"move_left": [KEY_A, KEY_LEFT], "move_right": [KEY_D, KEY_RIGHT],
 		"jump": [KEY_SPACE], "sprint": [KEY_SHIFT],
 		"element_fire": [KEY_1], "element_ice": [KEY_2], "element_wind": [KEY_3],
-		"clear_mix": [KEY_Q], "dash": [KEY_E, KEY_CTRL], "toggle_camera": [KEY_V], "swap_shoulder": [KEY_C], "toggle_help": [KEY_F1],
+		"clear_mix": [KEY_Q], "dash": [KEY_E, KEY_CTRL], "toggle_camera": [KEY_V], "swap_shoulder": [KEY_C], "advance_time": [KEY_T], "toggle_help": [KEY_F1],
 	}
 	for action in keys:
 		if not InputMap.has_action(action):
@@ -48,34 +55,56 @@ func _setup_input() -> void:
 # ---------- Céu e luz ----------
 
 func _build_environment() -> void:
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.25, 0.45, 0.8)
-	sky_mat.sky_horizon_color = Color(0.7, 0.75, 0.85)
-	sky_mat.ground_horizon_color = Color(0.55, 0.6, 0.65)
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_curve = 0.05
+	sky_mat.sun_angle_max = 30.0
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	var env := Environment.new()
+	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.0
 	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
+	env.ssao_enabled = true
+	env.ssao_radius = 1.5
+	env.ssao_intensity = 1.5
 	env.fog_enabled = true
-	env.fog_density = 0.004
-	env.fog_light_color = Color(0.7, 0.75, 0.85)
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 40.0
+	env.fog_depth_end = 260.0
+	env.fog_density = 0.6
+	env.fog_aerial_perspective = 0.6
+	env.fog_sky_affect = 0.3
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.008
+	env.volumetric_fog_length = 80.0
+	env.volumetric_fog_anisotropy = 0.6
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.1
+	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.light_energy = 1.2
+	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 120.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 140.0
+	sun.light_angular_distance = 0.6
+	sun.light_volumetric_fog_energy = 1.5
 	add_child(sun)
+	moon = DirectionalLight3D.new()
+	moon.light_color = Color(0.55, 0.65, 1.0)
+	moon.rotation = Vector3(-0.9, 2.2, 0)
+	moon.shadow_enabled = true
+	add_child(moon)
 
-
-# ---------- Terreno ----------
 
 func height_at(x: float, z: float) -> float:
 	var h := noise.get_noise_2d(x, z) * 22.0
@@ -128,10 +157,21 @@ func _build_terrain() -> void:
 			st.add_index(i + 1)
 			st.add_index(i + n + 1)
 			st.add_index(i + n)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/terrain.gdshader")
+	for t in ["grass", "dirt", "rock", "sand", "snow"]:
+		mat.set_shader_parameter(t + "_alb", Nature.tex(t + "_albedo"))
+		mat.set_shader_parameter(t + "_nrm", Nature.tex(t + "_normal"))
+	var macro := NoiseTexture2D.new()
+	macro.seamless = true
+	macro.width = 512
+	macro.height = 512
+	var mn := FastNoiseLite.new()
+	mn.frequency = 0.01
+	mn.fractal_octaves = 4
+	macro.noise = mn
+	mat.set_shader_parameter("macro_noise", macro)
+	mat.set_shader_parameter("water_level", Magic.WATER_LEVEL)
 	st.set_material(mat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -159,43 +199,99 @@ func _build_water() -> void:
 	var mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(600, 600)
+	pm.subdivide_width = 200
+	pm.subdivide_depth = 200
 	mi.mesh = pm
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.15, 0.4, 0.65, 0.7)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.1
-	m.metallic_specular = 0.8
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/water.gdshader")
+	m.set_shader_parameter("normal_a", Nature.tex("water_normal"))
+	m.set_shader_parameter("use_depth", RenderingServer.get_current_rendering_method() != "gl_compatibility")
 	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position.y = Magic.WATER_LEVEL
 	add_child(mi)
 
 
-# ---------- Floresta ----------
-
 func _spawn_trees() -> void:
 	var placed := 0
 	var tries := 0
-	while placed < 220 and tries < 3000:
+	while placed < 260 and tries < 4000:
 		tries += 1
-		var x := rng.randf_range(-115, 115)
-		var z := rng.randf_range(-115, 115)
-		if Vector2(x, z).length() < 20.0:
+		var x := rng.randf_range(-118, 118)
+		var z := rng.randf_range(-118, 118)
+		if Vector2(x, z).length() < 22.0:
 			continue
 		var h := height_at(x, z)
-		if h < Magic.WATER_LEVEL + 1.0 or h > 20.0:
+		if h < Magic.WATER_LEVEL + 1.2 or h > 21.0:
 			continue
-		# florestas em manchas
-		if noise.get_noise_2d(x * 3.0 + 500.0, z * 3.0) < -0.05:
+		# florestas em manchas; pinheiros no alto, carvalhos embaixo
+		var forest := noise.get_noise_2d(x * 3.0 + 500.0, z * 3.0)
+		if forest < -0.08:
 			continue
 		var t := MagicTree.new()
-		t.height = rng.randf_range(3.0, 6.0)
+		t.kind = "pine" if h + rng.randf_range(-4.0, 4.0) > 7.0 else "oak"
+		t.variant = rng.randi()
+		t.tree_scale = rng.randf_range(0.8, 1.25)
 		add_child(t)
-		t.position = Vector3(x, h - 0.2, z)
+		t.position = Vector3(x, h - 0.15, z)
 		t.rotation.y = rng.randf() * TAU
 		placed += 1
 
 
-# ---------- Objetos ----------
+## Pedras grandes (paradas) e arbustos para deixar o mundo mais cheio.
+func _spawn_nature_decor() -> void:
+	for i in 90:
+		var x := rng.randf_range(-120, 120)
+		var z := rng.randf_range(-120, 120)
+		if Vector2(x, z).length() < 18.0:
+			continue
+		var h := height_at(x, z)
+		if h < Magic.WATER_LEVEL - 1.0:
+			continue
+		var body := StaticBody3D.new()
+		var rock := Nature.instance("rock", rng.randi())
+		var s := rng.randf_range(0.8, 3.5)
+		var sc := Vector3(s, s * rng.randf_range(0.6, 1.1), s)
+		rock.scale = sc
+		body.add_child(rock)
+		var mi: MeshInstance3D = Nature.meshes(rock)[0]
+		var col := CollisionShape3D.new()
+		col.shape = mi.mesh.create_convex_shape(true, true)
+		col.scale = sc
+		body.add_child(col)
+		add_child(body)
+		body.position = Vector3(x, h - s * 0.15, z)
+		body.rotation.y = rng.randf() * TAU
+	for i in 160:
+		var x := rng.randf_range(-118, 118)
+		var z := rng.randf_range(-118, 118)
+		var h := height_at(x, z)
+		if h < Magic.WATER_LEVEL + 0.8 or h > 19.0 or Vector2(x, z).length() < 16.0:
+			continue
+		var bush := Nature.instance("bush", rng.randi())
+		bush.scale = Vector3.ONE * rng.randf_range(0.8, 1.6)
+		add_child(bush)
+		bush.position = Vector3(x, h - 0.05, z)
+		bush.rotation.y = rng.randf() * TAU
+
+
+func _build_grass() -> void:
+	var g := GrassField.new()
+	g.height_fn = height_at
+	g.half_size = TERRAIN_SIZE / 2.0 - 8.0
+	g.water_level = Magic.WATER_LEVEL
+	add_child(g)
+	g.build()
+
+
+func _build_atmosphere() -> void:
+	var a := Atmosphere.new()
+	a.sun = sun
+	a.moon = moon
+	a.env = env
+	a.sky_mat = sky_mat
+	add_child(a)
+
 
 func spawn_prop(kind: String, size: Vector3, mat: int, pos: Vector3, rot_y: float = 0.0) -> MagicProp:
 	var p := MagicProp.make(kind, size, mat)
@@ -288,8 +384,12 @@ func _scatter_props() -> void:
 			continue
 		var r := rng.randf()
 		if r < 0.45:
-			var s := rng.randf_range(1.0, 2.6)
-			spawn_prop("sphere", Vector3(s, s, s), MagicProp.Mat.STONE, Vector3(x, h + s * 0.5, z))
+			var s := rng.randf_range(0.5, 1.3)
+			var rk := MagicProp.make("rock", Vector3(s, s, s), MagicProp.Mat.STONE)
+			rk.variant = rng.randi()
+			add_child(rk)
+			rk.position = Vector3(x, h + s * 0.9, z)
+			rk.rotation.y = rng.randf() * TAU
 		elif r < 0.8:
 			spawn_prop("box", Vector3.ONE, MagicProp.Mat.WOOD, Vector3(x, h + 0.6, z), rng.randf() * TAU)
 		else:

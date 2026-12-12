@@ -1,76 +1,76 @@
 class_name MagicTree
 extends StaticBody3D
-## Árvore que pode pegar fogo, congelar e, depois de queimar, cai como um tronco carbonizado.
+## Árvore (modelo do Blender) que pega fogo, espalha chamas, congela
+## e, depois de queimar, cai como um tronco carbonizado.
 
-const BURN_TIME := 12.0
+const BURN_TIME := 14.0
 
-var height := 4.0
+var kind := "oak"        # oak, pine
+var variant := 0
+var tree_scale := 1.0
+var height := 7.0
 var burning := false
 var burn_left := 0.0
 var frozen_left := 0.0
-var _leaves_mat: StandardMaterial3D
-var _trunk_mat: StandardMaterial3D
-var _fire: CPUParticles3D
+var _meshes: Array[MeshInstance3D] = []
+var _fires: Array[Node] = []
 var _spread_timer := 0.0
-var _leaf_color := Color(0.2, 0.5, 0.18)
 
 
 func _ready() -> void:
 	add_to_group("magic")
-	_leaf_color = _leaf_color.lerp(Color(0.35, 0.55, 0.15), randf())
-	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.25
-	tm.bottom_radius = 0.4
-	tm.height = height
-	trunk.mesh = tm
-	trunk.position.y = height / 2.0
-	_trunk_mat = StandardMaterial3D.new()
-	_trunk_mat.albedo_color = Color(0.4, 0.27, 0.15)
-	trunk.material_override = _trunk_mat
-	add_child(trunk)
-
-	var leaves := MeshInstance3D.new()
-	var lm := CylinderMesh.new()
-	lm.top_radius = 0.0
-	lm.bottom_radius = height * 0.5
-	lm.height = height * 1.1
-	leaves.mesh = lm
-	leaves.position.y = height * 1.15
-	_leaves_mat = StandardMaterial3D.new()
-	_leaves_mat.albedo_color = _leaf_color
-	leaves.material_override = _leaves_mat
-	add_child(leaves)
+	var model := Nature.instance(kind, variant)
+	model.scale = Vector3.ONE * tree_scale
+	add_child(model)
+	_meshes = Nature.meshes(model)
+	height = (10.5 if kind == "pine" else 6.5) * tree_scale
 
 	var col := CollisionShape3D.new()
 	var cs := CylinderShape3D.new()
-	cs.radius = 0.4
-	cs.height = height
+	cs.radius = (0.3 if kind == "pine" else 0.38) * tree_scale
+	cs.height = height * 0.7
 	col.shape = cs
-	col.position.y = height / 2.0
+	col.position.y = height * 0.35
 	add_child(col)
+
+
+var _own_materials := false
+
+
+## As árvores dividem o mesmo material; ao queimar/congelar, esta ganha uma cópia só dela.
+func _set_param(p: String, v: float) -> void:
+	if not _own_materials:
+		_own_materials = true
+		for mi in _meshes:
+			mi.material_override = mi.material_override.duplicate()
+	for mi in _meshes:
+		(mi.material_override as ShaderMaterial).set_shader_parameter(p, v)
 
 
 func ignite() -> void:
 	if frozen_left > 0.0:
-		frozen_left = 0.0
-		_refresh()
+		thaw()
 		return
 	if burning:
 		return
 	burning = true
 	burn_left = BURN_TIME
 	_spread_timer = 1.0
-	_fire = Fx.fire_emitter(Vector3(height * 0.35, height * 0.5, height * 0.35))
-	_fire.amount = 60
-	_fire.position.y = height
-	add_child(_fire)
+	# chamas no tronco e na copa
+	for k in 3:
+		var t := 0.35 + k * 0.25
+		var f := Fx.fire_emitter(Vector3(height * 0.22, height * 0.12, height * 0.22) * (1.2 - t * 0.5))
+		f.amount = 50
+		f.position.y = height * t
+		add_child(f)
+		_fires.append(f)
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.5, 0.1)
-	light.light_energy = 3.0
-	light.omni_range = 9.0
-	light.position.y = height
+	light.light_energy = 4.0
+	light.omni_range = 12.0
+	light.position.y = height * 0.6
 	add_child(light)
+	_fires.append(light)
 
 
 func chill(t: float) -> void:
@@ -78,39 +78,36 @@ func chill(t: float) -> void:
 		extinguish()
 		return
 	frozen_left = maxf(frozen_left, t)
-	_refresh()
+	_set_param("frost", 1.0)
 
 
 func thaw() -> void:
 	frozen_left = 0.0
-	_refresh()
+	_set_param("frost", 0.0)
 
 
 func extinguish() -> void:
 	if not burning:
 		return
 	burning = false
-	for c in get_children():
-		if c is CPUParticles3D or c is OmniLight3D:
-			c.queue_free()
-	_fire = null
+	for f in _fires:
+		f.queue_free()
+	_fires.clear()
 
 
 func _physics_process(delta: float) -> void:
 	if frozen_left > 0.0:
 		frozen_left -= delta
 		if frozen_left <= 0.0:
-			_refresh()
+			thaw()
 	if not burning:
 		return
 	burn_left -= delta
 	_spread_timer -= delta
-	var t := 1.0 - burn_left / BURN_TIME
-	_leaves_mat.albedo_color = _leaf_color.lerp(Color(0.1, 0.07, 0.05), t)
-	_trunk_mat.albedo_color = Color(0.4, 0.27, 0.15).lerp(Color(0.08, 0.06, 0.05), t)
+	_set_param("burn", clampf(1.0 - burn_left / BURN_TIME, 0.0, 1.0))
 	if _spread_timer <= 0.0:
 		_spread_timer = 1.0
-		for n in Magic.nodes_in_radius(get_tree(), global_position, height * 1.1):
+		for n in Magic.nodes_in_radius(get_tree(), global_position, height * 0.8):
 			if n != self and n.has_method("ignite") and randf() < 0.35:
 				n.ignite()
 	if burn_left <= 0.0:
@@ -119,18 +116,12 @@ func _physics_process(delta: float) -> void:
 
 ## A copa vira cinzas e o tronco carbonizado cai com física.
 func _collapse() -> void:
-	Fx.burst(get_parent(), global_position + Vector3.UP * height, Color(0.15, 0.15, 0.15, 0.8), 60, 3.0, 2.0, 0.8)
-	var burnt := MagicProp.make("cylinder", Vector3(0.6, height, 0.6), MagicProp.Mat.WOOD)
-	burnt.base_color = Color(0.12, 0.09, 0.07)
+	Fx.burst(get_parent(), global_position + Vector3.UP * height * 0.7, Color(0.15, 0.15, 0.15, 0.8), 80, 4.0, 2.5, 1.2)
+	var trunk_h := height * 0.75
+	var burnt := MagicProp.make("cylinder", Vector3(0.6 * tree_scale, trunk_h, 0.6 * tree_scale), MagicProp.Mat.WOOD)
+	burnt.base_color = Color(0.15, 0.12, 0.1)
 	get_parent().add_child(burnt)
-	burnt.global_position = global_position + Vector3.UP * (height / 2.0)
+	burnt.global_position = global_position + Vector3.UP * (trunk_h / 2.0)
 	burnt.rotation = Vector3(randf_range(-0.15, 0.15), randf() * TAU, randf_range(-0.15, 0.15))
 	burnt.apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * burnt.mass)
 	queue_free()
-
-
-func _refresh() -> void:
-	if frozen_left > 0.0:
-		_leaves_mat.albedo_color = _leaf_color.lerp(Color(0.85, 0.95, 1.0), 0.75)
-	elif not burning:
-		_leaves_mat.albedo_color = _leaf_color
