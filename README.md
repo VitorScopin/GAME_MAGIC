@@ -22,7 +22,9 @@ e reagem aos materiais, e o mundo é aberto para explorar. Feito em **Godot 4.7*
 | 1 / 2 / 3 | Adicionar Fogo / Gelo / Vento à mistura (até 2) |
 | Q | Limpar a mistura |
 | Botão direito (segurar) | Telecinese: pegar objetos. Roda do mouse muda a distância, clique esquerdo arremessa |
-| V | Alternar 1ª e 3ª pessoa |
+| V | Alternar entre câmera em 3ª pessoa e 1ª pessoa |
+| Roda do mouse | Zoom da câmera em 3ª pessoa (aproximando tudo vira 1ª pessoa) |
+| C | Trocar o ombro da câmera em 3ª pessoa |
 | F1 | Mostrar/esconder ajuda |
 | Esc | Soltar o mouse |
 

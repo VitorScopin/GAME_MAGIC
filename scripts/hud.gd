@@ -12,9 +12,10 @@ var _crosshair: Label
 const HELP := """WASD mover · Shift correr · Espaço pular (2x no ar = pulo duplo) · E esquiva
 Mouse mirar · Clique esquerdo lançar magia
 1 Fogo · 2 Gelo · 3 Vento (misture até 2) · Q limpar
-Botão direito segurado: telecinese (roda do mouse = distância,
+Botão direito segurado: telecinese (roda do mouse = distância do objeto,
   clique esquerdo enquanto segura = arremessar)
-V câmera 1ª/3ª pessoa · Esc soltar o mouse · F1 esconder ajuda
+V troca 1ª/3ª pessoa · Roda do mouse = zoom (perto demais vira 1ª pessoa) · C troca o ombro
+Esc soltar o mouse · F1 esconder ajuda
 
 Combinações:
 Fogo+Fogo Meteoro · Gelo+Gelo Pilar de Gelo · Vento+Vento Tornado

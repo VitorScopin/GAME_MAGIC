@@ -25,10 +25,21 @@ const DASH_SPEED := 19.0
 const COYOTE := 0.12
 const JUMP_BUFFER := 0.12
 
-var cam_yaw: Node3D
-var cam_pitch: Node3D
-var spring: SpringArm3D
-var camera: Camera3D
+const EYE_HEIGHT := 1.6
+const TP_MIN := 1.6       # aproximar mais que isso com a roda do mouse vira 1ª pessoa
+const TP_MAX := 7.0
+const HEAD_LAYER := 2     # camada de render da cabeça: a câmera em 1ª pessoa não a vê
+
+var cam_yaw: Node3D       # gira com o mouse (horizontal); segue o jogador
+var cam_pitch: Node3D     # gira com o mouse (vertical)
+var spring: SpringArm3D   # braço da câmera em 3ª pessoa, com colisão
+var cam_tp: Camera3D      # câmera em 3ª pessoa (sobre o ombro)
+var cam_fp: Camera3D      # câmera em 1ª pessoa (olhos do mago)
+var camera: Camera3D      # a câmera ativa
+var viewmodel: WizardModel  # mão + cajado vistos em 1ª pessoa
+var tp_distance := 3.5
+var shoulder := 1.0       # 1 = ombro direito, -1 = esquerdo
+var _bob_phase := 0.0
 var model: WizardModel
 
 var _air_jumps := 1
@@ -56,20 +67,43 @@ func _ready() -> void:
 	add_child(model)
 
 	cam_yaw = Node3D.new()
-	cam_yaw.position.y = 1.6
+	cam_yaw.top_level = true  # segue o jogador com suavidade (ver _update_camera)
 	add_child(cam_yaw)
+	cam_yaw.global_position = global_position + Vector3.UP * EYE_HEIGHT
 	cam_pitch = Node3D.new()
 	cam_yaw.add_child(cam_pitch)
+
+	# 3ª pessoa: braço com colisão para a câmera não atravessar paredes
 	spring = SpringArm3D.new()
-	spring.spring_length = 4.0
-	spring.margin = 0.2
-	spring.position.x = 0.7
+	spring.spring_length = tp_distance
+	spring.margin = 0.15
+	var probe := SphereShape3D.new()
+	probe.radius = 0.2
+	spring.shape = probe
+	spring.position = Vector3(0.6, 0.15, 0)
 	spring.add_excluded_object(get_rid())
 	cam_pitch.add_child(spring)
-	camera = Camera3D.new()
-	camera.fov = 75.0
-	camera.current = true
-	spring.add_child(camera)
+	cam_tp = Camera3D.new()
+	cam_tp.fov = 72.0
+	spring.add_child(cam_tp)
+
+	# 1ª pessoa: nos olhos, um pouco à frente para não ver o rosto por dentro
+	cam_fp = Camera3D.new()
+	cam_fp.fov = 80.0
+	cam_fp.near = 0.04
+	cam_fp.position = Vector3(0, 0.08, -0.13)
+	cam_fp.cull_mask = 0xFFFFF & ~(1 << (HEAD_LAYER - 1))
+	cam_pitch.add_child(cam_fp)
+	cam_tp.cull_mask = 0xFFFFF & ~(1 << (WizardModel.VIEW_LAYER - 1))
+
+	# Em 1ª pessoa você vê a própria mão segurando o cajado no canto da tela
+	viewmodel = WizardModel.new()
+	viewmodel.viewmodel = true
+	viewmodel.position = Vector3(0.05, -1.4, -1.05)
+	cam_fp.add_child(viewmodel)
+
+	_hide_head_from_fp()
+	_set_view(true)
 	_update_orb()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -93,9 +127,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_RIGHT:
 				_grab()
 			MOUSE_BUTTON_WHEEL_UP:
-				hold_dist = clampf(hold_dist + 0.5, 2.0, 15.0)
+				if held:
+					hold_dist = clampf(hold_dist + 0.5, 2.0, 15.0)
+				else:
+					_zoom(-0.5)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				hold_dist = clampf(hold_dist - 0.5, 2.0, 15.0)
+				if held:
+					hold_dist = clampf(hold_dist - 0.5, 2.0, 15.0)
+				else:
+					_zoom(0.5)
 	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		_release()
 	elif event.is_action_pressed("ui_cancel"):
@@ -111,8 +151,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_orb()
 		flash("Mistura limpa")
 	elif event.is_action_pressed("toggle_camera"):
-		third_person = not third_person
-		model.visible = third_person
+		_set_view(not third_person)
+		flash("Câmera: 3ª pessoa" if third_person else "Câmera: 1ª pessoa")
+	elif event.is_action_pressed("swap_shoulder"):
+		shoulder = -shoulder
 	elif event.is_action_pressed("dash"):
 		_dash()
 
@@ -128,11 +170,15 @@ func _add_element(e: String) -> void:
 func _update_orb() -> void:
 	if mix.is_empty():
 		model.set_orb_color(Color(0.8, 0.8, 0.8))
+		if viewmodel:
+			viewmodel.set_orb_color(Color(0.8, 0.8, 0.8))
 		return
 	var c: Color = Spells.ELEMENTS[mix[0]].color
 	if mix.size() > 1:
 		c = c.lerp(Spells.ELEMENTS[mix[1]].color, 0.5)
 	model.set_orb_color(c)
+	if viewmodel:
+		viewmodel.set_orb_color(c)
 
 
 func flash(msg: String) -> void:
@@ -197,12 +243,16 @@ func _physics_process(delta: float) -> void:
 
 	if is_on_floor() and not _was_on_floor and _prev_vy < -7.0:
 		model.play_land((-_prev_vy - 7.0) / 10.0)
+		if viewmodel:
+			viewmodel.play_land((-_prev_vy - 7.0) / 10.0)
 	_was_on_floor = is_on_floor()
 
 	_update_facing(delta, dir)
 	_update_camera(delta, sprinting)
 	var hv := Vector2(velocity.x, velocity.z).length()
 	model.animate(delta, hv, is_on_floor(), velocity.y, held != null, cam_pitch.rotation.x)
+	if viewmodel:
+		viewmodel.animate(delta, hv, is_on_floor(), velocity.y, held != null, cam_pitch.rotation.x)
 
 	# Empurrar objetos com o corpo.
 	for i in get_slide_collision_count():
@@ -228,7 +278,11 @@ func _physics_process(delta: float) -> void:
 func _update_facing(delta: float, move_dir: Vector3) -> void:
 	_face_aim_time = maxf(0.0, _face_aim_time - delta)
 	var target_yaw := model.rotation.y
-	if _face_aim_time > 0.0 or held or not third_person:
+	if not third_person:
+		# em 1ª pessoa o corpo acompanha a câmera na hora (sem "torcer" o pescoço)
+		model.rotation.y = cam_yaw.rotation.y
+		return
+	if _face_aim_time > 0.0 or held:
 		target_yaw = cam_yaw.rotation.y
 	elif move_dir.length() > 0.1:
 		target_yaw = atan2(-move_dir.x, -move_dir.z)
@@ -237,14 +291,79 @@ func _update_facing(delta: float, move_dir: Vector3) -> void:
 
 func _update_camera(delta: float, sprinting: bool) -> void:
 	var k := 1.0 - exp(-10.0 * delta)
-	spring.spring_length = lerpf(spring.spring_length, 4.0 if third_person else 0.0, k)
-	spring.position.x = lerpf(spring.position.x, 0.7 if third_person else 0.0, k)
-	var fov := 75.0
+	var eye := global_position + Vector3.UP * EYE_HEIGHT
+	if third_person:
+		# segue com um leve atraso na vertical: pulos e degraus ficam suaves
+		var p := cam_yaw.global_position
+		p.x = eye.x
+		p.z = eye.z
+		p.y = lerpf(p.y, eye.y, 1.0 - exp(-12.0 * delta))
+		cam_yaw.global_position = p
+		spring.spring_length = lerpf(spring.spring_length, tp_distance, k)
+		spring.position.x = lerpf(spring.position.x, 0.6 * shoulder, k)
+		# câmera encostada no mago (parede atrás): esconde a cabeça para não tapar a visão
+		var close := cam_tp.global_position.distance_to(eye) < 0.9
+		_set_head_visible_tp(not close)
+	else:
+		cam_yaw.global_position = eye
+		# balanço leve ao andar
+		var hv := Vector2(velocity.x, velocity.z).length()
+		if is_on_floor() and hv > 0.5:
+			_bob_phase += delta * hv * 1.6
+		var amp := clampf(hv / 10.0, 0.0, 1.0) * 0.035
+		cam_fp.position = Vector3(cos(_bob_phase * 0.5) * amp * 0.6, 0.08 + absf(sin(_bob_phase)) * amp, -0.13)
+
+	var fov := 72.0 if third_person else 80.0
 	if sprinting:
-		fov = 82.0
+		fov += 7.0
 	if _dash_time > 0.0:
-		fov = 90.0
+		fov += 15.0
 	camera.fov = lerpf(camera.fov, fov, k * 0.6)
+
+
+func _set_view(tp: bool) -> void:
+	third_person = tp
+	camera = cam_tp if tp else cam_fp
+	camera.current = true
+	cam_yaw.global_position = global_position + Vector3.UP * EYE_HEIGHT
+
+
+func _zoom(amount: float) -> void:
+	if not third_person:
+		if amount > 0.0:
+			tp_distance = TP_MIN
+			_set_view(true)
+		return
+	tp_distance += amount
+	if tp_distance < TP_MIN:
+		_set_view(false)
+		flash("Câmera: 1ª pessoa")
+		return
+	tp_distance = clampf(tp_distance, TP_MIN, TP_MAX)
+
+
+var _head_meshes: Array[MeshInstance3D] = []
+
+
+## Partes da cabeça (rosto, barba, chapéu) ficam numa camada que a câmera de 1ª pessoa
+## não desenha, mas a sombra continua aparecendo no chão.
+func _hide_head_from_fp() -> void:
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		var nm := String(mi.name).to_lower()
+		for part in ["head", "hat", "beard", "eye", "iris"]:
+			if nm.begins_with(part):
+				mi.layers = 1 << (HEAD_LAYER - 1)
+				_head_meshes.append(mi)
+				break
+		# mão/cajado do corpo também somem em 1ª pessoa (lá aparece o viewmodel)
+		if String(mi.name) in WizardModel.VIEW_PARTS:
+			mi.layers = 1 << (HEAD_LAYER - 1)
+
+
+func _set_head_visible_tp(v: bool) -> void:
+	for mi in _head_meshes:
+		mi.visible = v
 
 
 ## Esquiva mágica: um impulso rápido na direção do movimento (ou para frente).
@@ -265,6 +384,8 @@ func _dash() -> void:
 	velocity.y = maxf(velocity.y, 1.5)
 	model.rotation.y = atan2(-d.x, -d.z)
 	model.play_dash()
+	if viewmodel:
+		viewmodel.play_dash()
 	Fx.burst(get_parent(), global_position + Vector3.UP, Color(0.75, 0.6, 1.0, 0.7), 30, 4.0, 0.4, 0.4)
 
 
@@ -293,10 +414,9 @@ func aim(max_dist: float = 200.0) -> Dictionary:
 
 
 func hand_position() -> Vector3:
-	if third_person:
-		return model.orb_global_position() + aim_dir() * 0.3
-	var right := camera.global_transform.basis.x
-	return camera.global_position + aim_dir() * 0.9 + right * 0.35 - Vector3.UP * 0.25
+	# a magia sai do cristal do cajado que está na tela
+	var m := model if third_person else viewmodel
+	return m.orb_global_position() + aim_dir() * 0.3
 
 
 func _cast() -> void:
@@ -315,6 +435,8 @@ func _cast() -> void:
 	_face_aim_time = 0.8
 	model.rotation.y = cam_yaw.rotation.y
 	model.play_cast()
+	if viewmodel:
+		viewmodel.play_cast()
 	Spells.cast(self, mix, hand_position(), aim(), aim_dir())
 
 
@@ -362,3 +484,5 @@ func _throw_held() -> void:
 	held = null
 	_face_aim_time = 0.6
 	model.play_cast()
+	if viewmodel:
+		viewmodel.play_cast()

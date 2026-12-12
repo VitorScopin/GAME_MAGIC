@@ -8,6 +8,13 @@ extends Node3D
 const MODEL := preload("res://assets/characters/wizard/wizard.glb")
 const LOOPS := ["Idle", "Walk", "Run", "Hold", "Fall"]
 
+const VIEW_PARTS := ["Staff", "Orb", "Hand_R"]
+const VIEW_LAYER := 3
+
+## true = versão "de primeira pessoa": só mão direita, manga e cajado,
+## presa na câmera e visível apenas por ela.
+var viewmodel := false
+
 var anim: AnimationPlayer
 var skeleton: Skeleton3D
 var orb_marker: Node3D
@@ -31,6 +38,14 @@ func _ready() -> void:
 		if anim.has_animation(a_name):
 			anim.get_animation(a_name).loop_mode = Animation.LOOP_LINEAR
 	_setup_orb()
+	if viewmodel:
+		for mi in inst.find_children("*", "MeshInstance3D", true, false):
+			if String(mi.name) in VIEW_PARTS:
+				mi.layers = 1 << (VIEW_LAYER - 1)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			else:
+				mi.visible = false
+		orb_light.shadow_enabled = false
 	_play("Idle", 0.0)
 
 
